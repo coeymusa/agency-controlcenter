@@ -124,14 +124,18 @@ export async function POST(req: NextRequest) {
     // (a human writing in from an address we don't know) is forwarded to the
     // personal inbox so it is never lost. Either way no event is logged, so the
     // activity feed stays prospect-only. The webhook acks 200 so Resend doesn't retry.
-    const NOISE_DOMAINS = ["rugbyunlocked.com", "recla.im", "lonsdalecommercials.co.uk", "builtbycorey.com"];
+    const NOISE_DOMAINS = ["rugbyunlocked.com", "recla.im", "lonsdalecommercials.co.uk", "builtbycorey.com", "comcomputing.im"];
     const FORWARD_TO = "coreymusa@outlook.com";
     const fromDomain = fromAddr.split("@")[1]?.toLowerCase() ?? "";
+    const toLower = toAddr.toLowerCase();
     const isNoise =
       !fromAddr ||
       NOISE_DOMAINS.includes(fromDomain) ||
       fromAddr.toLowerCase() === FORWARD_TO || // don't loop our own forward replies
-      toAddr.toLowerCase().includes("dmarc@"); // aggregate reports are XML attachments we can't carry anyway
+      toLower.includes("dmarc@") || // aggregate reports are XML attachments we can't carry anyway
+      // RFC 2606 reserved recipients only exist in demo data; their bounce and
+      // retry events arrive here dressed as inbound mail and are pure noise
+      /\.(invalid|test|example)(,|\s|$)/.test(toLower) || toLower.includes("@example.com");
     let forwarded = false;
     if (!isNoise) {
       try {
