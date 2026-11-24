@@ -215,7 +215,16 @@ export default async function SentEmailDetail({ params }: { params: Promise<{ id
         {email.bodyText ? (
           <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", fontSize: 13, margin: 0, padding: 16, color: "var(--ink)" }}>{email.bodyText}</pre>
         ) : email.bodyHtml ? (
-          <div style={{ padding: 16 }} dangerouslySetInnerHTML={{ __html: email.bodyHtml }} />
+          // Inbound HTML is attacker-controlled. A fully sandboxed frame (no
+          // scripts, no same-origin, no forms) renders it without letting it
+          // touch the dashboard's cookies or DOM.
+          <iframe
+            title="Email body"
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={email.bodyHtml}
+            style={{ display: "block", width: "100%", minHeight: 480, border: 0, background: "#fff" }}
+          />
         ) : (
           <div style={{ padding: 16, color: "var(--sub)", fontSize: 13 }}>No body stored.</div>
         )}

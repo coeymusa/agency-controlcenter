@@ -37,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/templates">Templates</Link>
               <Link href="/bulk-send">Bulk send</Link>
               <Link href="/events">Events</Link>
+              <Link href="/suppressions">Do not contact</Link>
               <Link href="/settings">Settings</Link>
             </nav>
           </div>

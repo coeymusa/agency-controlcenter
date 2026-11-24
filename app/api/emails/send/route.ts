@@ -4,6 +4,8 @@ import { db, schema } from "@/lib/db";
 import { requireBearer, shortCode } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { resendSend, rewriteLinks, htmlWithPixel, textToHtml, senderForTags } from "@/lib/resend";
+import { advanceStatus } from "@/lib/status";
+import { checkSendable } from "@/lib/send-guard";
 import { eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -18,6 +20,9 @@ const sendSchema = z.object({
   subject: z.string().min(1),
   body: z.string().min(1),
   bodyHtml: z.string().optional(),
+  // Override the unread-reply block only ("I read it in Outlook"). A
+  // suppressed address is never overridable from here.
+  force: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -53,6 +58,11 @@ export async function POST(req: NextRequest) {
 
   const toAddr = d.to ?? prospect?.contactEmail;
   if (!toAddr) return NextResponse.json({ error: "no recipient email on file" }, { status: 400 });
+
+  const check = await checkSendable({ prospectId, to: toAddr, force: d.force });
+  if (!check.ok) {
+    return NextResponse.json({ ok: false, error: check.reason, code: check.code }, { status: 409 });
+  }
 
   const base = (await getSetting("PUBLIC_BASE_URL")) ?? process.env.NEXT_PUBLIC_TRACK_BASE ?? "";
   if (!base) return NextResponse.json({ error: "PUBLIC_BASE_URL not set — open /settings" }, { status: 400 });
@@ -126,9 +136,7 @@ export async function POST(req: NextRequest) {
       prospectId,
       metadata: { subject: d.subject, provider: "resend", resendMessageId: sent.id },
     });
-    await db.update(schema.prospects)
-      .set({ status: "emailed", updatedAt: new Date() })
-      .where(eq(schema.prospects.id, prospectId));
+    await advanceStatus(prospectId, "emailed", "send");
     return NextResponse.json({ ok: true, email: { id: emailRow.id }, resendId: sent.id, links: codes });
   } catch (e) {
     // Roll back: delete the email row + link rows we inserted

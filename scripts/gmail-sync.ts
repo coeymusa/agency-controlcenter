@@ -8,6 +8,7 @@
 import "dotenv/config";
 import { google, gmail_v1 } from "googleapis";
 import { db, schema } from "../lib/db.js";
+import { applyInbound, classifyInbound, headersFrom } from "../lib/inbound-triage.js";
 import { and, eq, isNotNull } from "drizzle-orm";
 
 function gmailClient() {
@@ -90,20 +91,36 @@ async function main() {
         })
         .returning();
 
-      await db.insert(schema.events).values({
-        type: direction === "inbound" ? "email_reply" : "email_sent",
-        emailId: row.id,
-        prospectId: out.prospectId,
-        metadata: { subject, gmailMessageId: msg.id },
-      });
+      let kindNote = "";
       if (direction === "inbound") {
-        await db
-          .update(schema.prospects)
-          .set({ status: "replied", updatedAt: new Date() })
-          .where(eq(schema.prospects.id, out.prospectId));
-        newReplies++;
+        const verdict = classifyInbound({
+          headers: headersFrom(msg.payload?.headers),
+          fromAddr: from,
+          subject,
+          bodyText: text,
+          bodyHtml: html,
+        });
+        await applyInbound({
+          emailId: row.id,
+          prospectId: out.prospectId,
+          kind: verdict.kind,
+          reason: verdict.reason,
+          fromAddr: from,
+          subject,
+          via: "gmail-sync-cli",
+          extra: { gmailMessageId: msg.id },
+        });
+        if (verdict.kind === "human") newReplies++;
+        kindNote = ` [${verdict.kind}: ${verdict.reason}]`;
+      } else {
+        await db.insert(schema.events).values({
+          type: "email_sent",
+          emailId: row.id,
+          prospectId: out.prospectId,
+          metadata: { subject, gmailMessageId: msg.id },
+        });
       }
-      console.log(`  + ${direction} «${subject}» in thread ${tid}`);
+      console.log(`  + ${direction} «${subject}» in thread ${tid}${kindNote}`);
     }
   }
   console.log(`\n✓ Done. ${newReplies} new replies.`);

@@ -1,5 +1,6 @@
 import { db, schema } from "./db";
 import { and, eq, desc } from "drizzle-orm";
+import { normaliseEmail, suppressedSet } from "./suppressions";
 
 export type FollowupRow = {
   prospect: typeof schema.prospects.$inferSelect;
@@ -35,6 +36,7 @@ export async function computeFollowups(opts: { minDays?: number; includeSnoozed?
     sentAt: schema.emails.sentAt,
     subject: schema.emails.subject,
     direction: schema.emails.direction,
+    inboundKind: schema.emails.inboundKind,
     createdAt: schema.emails.createdAt,
   }).from(schema.emails).orderBy(desc(schema.emails.sentAt));
 
@@ -46,13 +48,22 @@ export async function computeFollowups(opts: { minDays?: number; includeSnoozed?
     if (e.direction === "outbound" && !slot.outAt) {
       slot.outAt = t; slot.outSubj = e.subject;
     } else if (e.direction === "inbound" && !slot.inAt) {
-      slot.inAt = t;
+      // An out-of-office or a bounce is not a reply: it must not silence the
+      // follow-up (auto-replies snooze the prospect a week instead, see
+      // lib/inbound-triage.ts). Unknown kind = pre-triage row = assume human.
+      if (e.inboundKind === "human" || e.inboundKind == null) slot.inAt = t;
     }
   }
+
+  // Never queue a follow-up to an address that asked us to stop, bounced,
+  // or complained.
+  const suppressed = await suppressedSet();
 
   const rows: FollowupRow[] = [];
   for (const p of all) {
     if (!(FOLLOWUP_STATUSES as readonly string[]).includes(p.status)) continue;
+    const addr = normaliseEmail(p.contactEmail);
+    if (addr && suppressed.has(addr)) continue;
     const last = lastByProspect.get(p.id) ?? { outAt: null, outSubj: null, inAt: null };
     if (!last.outAt) continue;
     if (last.inAt && last.inAt > last.outAt) continue; // they replied since we last wrote

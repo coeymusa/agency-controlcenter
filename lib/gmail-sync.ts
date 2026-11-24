@@ -2,6 +2,7 @@ import { google, gmail_v1 } from "googleapis";
 import { db, schema } from "./db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
+import { applyInbound, classifyInbound, headersFrom } from "./inbound-triage";
 
 async function gmailClient() {
   const cid = await getSetting("GMAIL_CLIENT_ID");
@@ -81,18 +82,32 @@ export async function runSync() {
           sentAt: msg.internalDate ? new Date(parseInt(msg.internalDate)) : null,
         })
         .returning();
-      await db.insert(schema.events).values({
-        type: direction === "inbound" ? "email_reply" : "email_sent",
-        emailId: row.id,
-        prospectId: out.prospectId,
-        metadata: { subject, gmailMessageId: msg.id },
-      });
       if (direction === "inbound") {
-        await db
-          .update(schema.prospects)
-          .set({ status: "replied", updatedAt: new Date() })
-          .where(eq(schema.prospects.id, out.prospectId));
-        newReplies++;
+        const verdict = classifyInbound({
+          headers: headersFrom(msg.payload?.headers),
+          fromAddr: from,
+          subject,
+          bodyText: text,
+          bodyHtml: html,
+        });
+        await applyInbound({
+          emailId: row.id,
+          prospectId: out.prospectId,
+          kind: verdict.kind,
+          reason: verdict.reason,
+          fromAddr: from,
+          subject,
+          via: "gmail-sync",
+          extra: { gmailMessageId: msg.id },
+        });
+        if (verdict.kind === "human") newReplies++;
+      } else {
+        await db.insert(schema.events).values({
+          type: "email_sent",
+          emailId: row.id,
+          prospectId: out.prospectId,
+          metadata: { subject, gmailMessageId: msg.id },
+        });
       }
     }
   }

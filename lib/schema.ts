@@ -111,6 +111,9 @@ export const emails = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     inReplyTo: text("in_reply_to"),
+    // Inbound only: human | auto_reply | bounce | stop (lib/inbound-triage.ts).
+    // Null on rows recorded before triage existed; treated as human.
+    inboundKind: text("inbound_kind"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => ({
@@ -190,6 +193,27 @@ export const emailTemplates = pgTable("email_templates", {
 
 export type EmailTemplate = typeof emailTemplates.$inferSelect;
 export type NewEmailTemplate = typeof emailTemplates.$inferInsert;
+
+// Do-not-contact list. No cascading FK on purpose: a suppression must outlive
+// the prospect row it came from (re-imports, bulk deletes).
+export const suppressions = pgTable(
+  "suppressions",
+  {
+    id: serial("id").primaryKey(),
+    email: text("email").notNull(),
+    reason: varchar("reason", { length: 20 }).notNull(), // stop | complaint | bounce | manual
+    source: varchar("source", { length: 40 }).notNull(), // resend-webhook | resend-inbound | gmail-sync | outlook-sync | backfill | ui | api
+    note: text("note"),
+    prospectId: integer("prospect_id"),
+    emailId: integer("email_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    emailIdx: uniqueIndex("suppressions_email_idx").on(t.email),
+  }),
+);
+
+export type Suppression = typeof suppressions.$inferSelect;
 
 export const settings = pgTable("settings", {
   key: varchar("key", { length: 80 }).primaryKey(),

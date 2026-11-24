@@ -70,6 +70,19 @@ ALTER TABLE "emails" ADD COLUMN IF NOT EXISTS "scheduled_for" timestamp with tim
 CREATE INDEX IF NOT EXISTS "emails_scheduled_idx" ON "emails" ("scheduled_for");
 CREATE INDEX IF NOT EXISTS "emails_read_at_idx" ON "emails" ("read_at");
 CREATE INDEX IF NOT EXISTS "emails_archived_at_idx" ON "emails" ("archived_at");
+ALTER TABLE "emails" ADD COLUMN IF NOT EXISTS "inbound_kind" text;
+
+CREATE TABLE IF NOT EXISTS "suppressions" (
+  "id" serial PRIMARY KEY,
+  "email" text NOT NULL,
+  "reason" varchar(20) NOT NULL,
+  "source" varchar(40) NOT NULL,
+  "note" text,
+  "prospect_id" integer,
+  "email_id" integer,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "suppressions_email_idx" ON "suppressions" ("email");
 
 CREATE TABLE IF NOT EXISTS "links" (
   "id" serial PRIMARY KEY,

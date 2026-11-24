@@ -1,6 +1,7 @@
 import { db, schema } from "./db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
+import { applyInbound, classifyInbound, headersFrom } from "./inbound-triage";
 
 async function accessToken(): Promise<{ token: string; me: string }> {
   const clientId = await getSetting("OUTLOOK_CLIENT_ID");
@@ -34,6 +35,8 @@ type GraphMessage = {
   bodyPreview?: string;
   receivedDateTime?: string;
   sentDateTime?: string;
+  // Only returned when explicitly $select-ed; needed to spot auto-replies.
+  internetMessageHeaders?: { name: string; value: string }[];
 };
 
 async function listConversation(token: string, conversationId: string): Promise<GraphMessage[]> {
@@ -41,7 +44,7 @@ async function listConversation(token: string, conversationId: string): Promise<
   const url =
     "https://graph.microsoft.com/v1.0/me/messages" +
     `?$filter=conversationId eq '${encodeURIComponent(conversationId).replace(/'/g, "''")}'` +
-    "&$select=id,conversationId,internetMessageId,subject,from,toRecipients,body,bodyPreview,receivedDateTime,sentDateTime" +
+    "&$select=id,conversationId,internetMessageId,subject,from,toRecipients,body,bodyPreview,receivedDateTime,sentDateTime,internetMessageHeaders" +
     "&$top=50";
   const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
   if (!res.ok) throw new Error("graph list failed: " + (await res.text()));
@@ -99,18 +102,32 @@ export async function runOutlookSync() {
         })
         .returning();
 
-      await db.insert(schema.events).values({
-        type: direction === "inbound" ? "email_reply" : "email_sent",
-        emailId: row.id,
-        prospectId: out.prospectId,
-        metadata: { subject: m.subject, outlookMessageId: m.id, source: "outlook-sync" },
-      });
       if (direction === "inbound") {
-        await db
-          .update(schema.prospects)
-          .set({ status: "replied", updatedAt: new Date() })
-          .where(eq(schema.prospects.id, out.prospectId));
-        newReplies++;
+        const verdict = classifyInbound({
+          headers: headersFrom(m.internetMessageHeaders),
+          fromAddr,
+          subject: m.subject ?? null,
+          bodyText,
+          bodyHtml,
+        });
+        await applyInbound({
+          emailId: row.id,
+          prospectId: out.prospectId,
+          kind: verdict.kind,
+          reason: verdict.reason,
+          fromAddr,
+          subject: m.subject ?? null,
+          via: "outlook-sync",
+          extra: { outlookMessageId: m.id },
+        });
+        if (verdict.kind === "human") newReplies++;
+      } else {
+        await db.insert(schema.events).values({
+          type: "email_sent",
+          emailId: row.id,
+          prospectId: out.prospectId,
+          metadata: { subject: m.subject, outlookMessageId: m.id, source: "outlook-sync" },
+        });
       }
     }
   }

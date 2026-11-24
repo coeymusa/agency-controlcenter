@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { advanceStatus } from "@/lib/status";
 import { eq } from "drizzle-orm";
 
 const PIXEL = Buffer.from(
@@ -24,12 +25,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           ipAddr: req.headers.get("x-forwarded-for") ?? null,
           userAgent: req.headers.get("user-agent") ?? null,
         });
-        if (email.prospectId) {
-          await db
-            .update(schema.prospects)
-            .set({ status: "opened", updatedAt: new Date() })
-            .where(eq(schema.prospects.id, email.prospectId));
-        }
+        // Forward-only: a pixel quoted back inside a reply must never drag a
+        // `replied` or `meeting` prospect back to `opened`.
+        if (email.prospectId) await advanceStatus(email.prospectId, "opened", "pixel");
       }
     } catch (err) {
       console.error("[track-open]", err);

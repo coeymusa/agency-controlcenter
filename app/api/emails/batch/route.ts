@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireBearer, shortCode } from "@/lib/auth";
+import { advanceStatus } from "@/lib/status";
+import { applyInbound, classifyInbound } from "@/lib/inbound-triage";
 import { eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -87,18 +89,30 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await db.insert(schema.events).values({
-      type: d.direction === "outbound" ? "email_sent" : "email_reply",
-      emailId: row.id,
-      prospectId,
-      metadata: { subject: d.subject },
-    });
-
     if (d.direction === "outbound") {
-      await db
-        .update(schema.prospects)
-        .set({ status: "emailed", updatedAt: new Date() })
-        .where(eq(schema.prospects.id, prospectId));
+      await db.insert(schema.events).values({
+        type: "email_sent",
+        emailId: row.id,
+        prospectId,
+        metadata: { subject: d.subject },
+      });
+      await advanceStatus(prospectId, "emailed", "api-batch");
+    } else {
+      const verdict = classifyInbound({
+        fromAddr: d.fromAddr ?? null,
+        subject: d.subject,
+        bodyText: d.bodyText ?? null,
+        bodyHtml: d.bodyHtml ?? null,
+      });
+      await applyInbound({
+        emailId: row.id,
+        prospectId,
+        kind: verdict.kind,
+        reason: verdict.reason,
+        fromAddr: d.fromAddr ?? null,
+        subject: d.subject,
+        via: "api-batch",
+      });
     }
 
     results.push({

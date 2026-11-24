@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
+import { advanceStatus } from "@/lib/status";
 import { eq, sql } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -27,12 +28,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
       userAgent: req.headers.get("user-agent") ?? null,
       metadata: { target },
     });
-    if (link.prospectId) {
-      await db
-        .update(schema.prospects)
-        .set({ status: "clicked", updatedAt: new Date() })
-        .where(eq(schema.prospects.id, link.prospectId));
-    }
+    // Forward-only, see lib/status.ts.
+    if (link.prospectId) await advanceStatus(link.prospectId, "clicked", "click");
   } catch (err) {
     console.error("[track-click]", err);
   }

@@ -72,6 +72,16 @@ async function upsert(p: any) {
   return res.json();
 }
 
+// Slugs already in the control center. A re-run must not overwrite what was
+// edited by hand since the first import (contact details, tags, status,
+// notes, region), so for these only deploy facts and explicit overrides go up.
+async function existingSlugs(): Promise<Set<string>> {
+  const res = await fetch(BASE + "/api/prospects", { headers: { Authorization: "Bearer " + TOKEN } });
+  if (!res.ok) throw new Error(`${res.status}: could not list existing prospects`);
+  const json = (await res.json()) as { prospects: { slug: string }[] };
+  return new Set(json.prospects.map((p) => p.slug));
+}
+
 async function main() {
   const dirs = fs
     .readdirSync(AGENCY_DIR, { withFileTypes: true })
@@ -80,6 +90,7 @@ async function main() {
   console.log(`Found ${dirs.length} pitch directories`);
   let created = 0;
   let updated = 0;
+  const existing = await existingSlugs();
 
   for (const d of dirs) {
     const slug = d.name;
@@ -95,20 +106,24 @@ async function main() {
     }
 
     const pitchUrl = override.pitchUrl ?? guessPitchUrl(path.join(AGENCY_DIR, slug), slug);
+    const isNew = !existing.has(slug);
 
+    // `undefined` keys are dropped by JSON.stringify, and the API only patches
+    // the fields it receives, so an existing row keeps everything edited by
+    // hand. New rows get the same defaults as before.
     const payload = {
       slug,
-      business,
-      location,
-      industry,
-      contactName: override.contactName ?? null,
-      contactEmail: override.contactEmail ?? null,
-      website: override.website ?? null,
-      pitchUrl,
-      pitchDeployedAt,
-      status: override.status ?? "mock_built",
-      notes: override.notes ?? null,
-      tags: override.tags ?? ["imported"],
+      business: isNew || override.business ? business : undefined,
+      location: isNew || override.location ? location : undefined,
+      industry: isNew || override.industry ? industry : undefined,
+      contactName: override.contactName ?? undefined,
+      contactEmail: override.contactEmail ?? undefined,
+      website: override.website ?? undefined,
+      pitchUrl: pitchUrl ?? undefined,
+      pitchDeployedAt: pitchDeployedAt ?? undefined,
+      status: override.status ?? (isNew ? "mock_built" : undefined),
+      notes: override.notes ?? undefined,
+      tags: override.tags ?? (isNew ? ["imported"] : undefined),
     };
 
     try {

@@ -3,6 +3,8 @@ import { and, eq, isNull, lte, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
 import { resendSend, rewriteLinks, htmlWithPixel, textToHtml, senderForTags } from "./resend";
 import { shortCode } from "./auth";
+import { advanceStatus } from "./status";
+import { checkSendable } from "./send-guard";
 
 // Sends any outbound emails whose `scheduled_for` has elapsed and that haven't
 // been handed off to Resend yet. Idempotent — safe to call on every cron tick.
@@ -26,6 +28,22 @@ export async function dispatchScheduled(): Promise<{ sent: number; failed: { ema
 
   for (const e of due) {
     if (!base) { failed.push({ emailId: e.id, error: "PUBLIC_BASE_URL not set" }); continue; }
+
+    // Do-not-contact and unread-reply check. A blocked row is unscheduled
+    // (not retried every minute) and the reason lands in the activity feed.
+    const check = await checkSendable({ prospectId: e.prospectId, to: e.toAddr ?? "" });
+    if (!check.ok) {
+      await db.update(schema.emails).set({ scheduledFor: null }).where(eq(schema.emails.id, e.id));
+      await db.insert(schema.events).values({
+        type: "note",
+        prospectId: e.prospectId,
+        emailId: e.id,
+        metadata: { note: "scheduled send blocked: " + check.reason, code: check.code, via: "dispatch" },
+      });
+      failed.push({ emailId: e.id, error: "blocked (" + check.code + "): " + check.reason });
+      continue;
+    }
+
     try {
       // Rewrite the stored body links (in case it's still got bare URLs in it)
       // and (re-)inject the tracking pixel.
@@ -64,9 +82,7 @@ export async function dispatchScheduled(): Promise<{ sent: number; failed: { ema
         prospectId: e.prospectId,
         metadata: { subject: e.subject, provider: "resend", resendMessageId: result.id, scheduled: true },
       });
-      await db.update(schema.prospects)
-        .set({ status: "emailed", updatedAt: new Date() })
-        .where(eq(schema.prospects.id, e.prospectId));
+      await advanceStatus(e.prospectId, "emailed", "dispatch");
       sent++;
     } catch (err) {
       failed.push({ emailId: e.id, error: String(err) });
