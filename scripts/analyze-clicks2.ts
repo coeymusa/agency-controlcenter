@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { sqlClient as sql } from "../lib/db";
+import { getSqlClient } from "../lib/db";
 
 function fmt(d: Date | null) {
   if (!d) return "-";
@@ -7,6 +7,7 @@ function fmt(d: Date | null) {
 }
 
 async function main() {
+  const sql = getSqlClient();
   // For each clicker: send time, first/last click, time-to-first-click, distinct days clicked,
   // distinct IPs, whether any mobile UA, total clicks
   const rows = await sql`

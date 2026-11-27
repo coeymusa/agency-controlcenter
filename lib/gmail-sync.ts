@@ -1,5 +1,5 @@
 import { google, gmail_v1 } from "googleapis";
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
 
@@ -38,7 +38,7 @@ function header(msg: gmail_v1.Schema$Message, name: string): string | null {
 export async function runSync() {
   const gmail = await gmailClient();
   const meRaw = (await getSetting("GMAIL_USER")) ?? "";
-  const sent = await db
+  const sent = await getDb()
     .select()
     .from(schema.emails)
     .where(and(eq(schema.emails.direction, "outbound"), isNotNull(schema.emails.gmailThreadId)));
@@ -53,7 +53,7 @@ export async function runSync() {
     for (const msg of msgs) {
       scanned++;
       if (!msg.id) continue;
-      const existing = await db
+      const existing = await getDb()
         .select()
         .from(schema.emails)
         .where(eq(schema.emails.gmailMessageId, msg.id))
@@ -66,7 +66,7 @@ export async function runSync() {
       const isFromMe = me && from.toLowerCase().includes(me);
       const direction = isFromMe ? "outbound" : "inbound";
       const { text, html } = decodeBody(msg.payload);
-      const [row] = await db
+      const [row] = await getDb()
         .insert(schema.emails)
         .values({
           prospectId: out.prospectId,
@@ -81,14 +81,14 @@ export async function runSync() {
           sentAt: msg.internalDate ? new Date(parseInt(msg.internalDate)) : null,
         })
         .returning();
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: direction === "inbound" ? "email_reply" : "email_sent",
         emailId: row.id,
         prospectId: out.prospectId,
         metadata: { subject, gmailMessageId: msg.id },
       });
       if (direction === "inbound") {
-        await db
+        await getDb()
           .update(schema.prospects)
           .set({ status: "replied", updatedAt: new Date() })
           .where(eq(schema.prospects.id, out.prospectId));

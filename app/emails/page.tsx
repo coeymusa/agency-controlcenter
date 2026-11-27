@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
 export default async function EmailsPage() {
-  const rows = await db
+  const rows = await getDb()
     .select({
       id: schema.emails.id,
       direction: schema.emails.direction,

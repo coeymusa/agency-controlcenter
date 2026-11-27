@@ -5,7 +5,7 @@ import { Thumbnail } from "../components/Thumbnail";
 import { InlineStatus } from "../components/InlineStatus";
 import { ClickerFollowupPanel } from "./ClickerFollowupPanel";
 import { FollowupAllPanel } from "./FollowupAllPanel";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +22,8 @@ export default async function Followups({ searchParams }: { searchParams: Promis
   const includeSnoozed = sp.snoozed === "1";
   const rows = await computeFollowups({ minDays, includeSnoozed });
 
-  const templates = await db.select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
-  const clickers = await db.select().from(schema.prospects).where(eq(schema.prospects.status, "clicked"));
+  const templates = await getDb().select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
+  const clickers = await getDb().select().from(schema.prospects).where(eq(schema.prospects.status, "clicked"));
   const clickerCount = clickers.filter((p) => !!p.contactEmail).length;
 
   return (

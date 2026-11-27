@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer } from "@/lib/auth";
 import { desc, eq } from "drizzle-orm";
 
@@ -19,7 +19,7 @@ const noteSchema = z.object({
 export async function GET(req: NextRequest) {
   const auth = requireBearer(req);
   if (auth) return auth;
-  const rows = await db
+  const rows = await getDb()
     .select()
     .from(schema.events)
     .orderBy(desc(schema.events.occurredAt))
@@ -38,14 +38,14 @@ export async function POST(req: NextRequest) {
   const d = parsed.data;
   let prospectId = d.prospectId;
   if (!prospectId && d.prospectSlug) {
-    const [p] = await db
+    const [p] = await getDb()
       .select()
       .from(schema.prospects)
       .where(eq(schema.prospects.slug, d.prospectSlug))
       .limit(1);
     if (p) prospectId = p.id;
   }
-  const [row] = await db
+  const [row] = await getDb()
     .insert(schema.events)
     .values({
       type: d.type,

@@ -1,4 +1,4 @@
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
 
@@ -51,7 +51,7 @@ async function listConversation(token: string, conversationId: string): Promise<
 
 export async function runOutlookSync() {
   const { token, me: meRaw } = await accessToken();
-  const sent = await db
+  const sent = await getDb()
     .select()
     .from(schema.emails)
     .where(and(eq(schema.emails.direction, "outbound"), isNotNull(schema.emails.outlookConversationId)));
@@ -66,7 +66,7 @@ export async function runOutlookSync() {
     const msgs = await listConversation(token, cid);
     for (const m of msgs) {
       scanned++;
-      const existing = await db
+      const existing = await getDb()
         .select()
         .from(schema.emails)
         .where(eq(schema.emails.outlookMessageId, m.id))
@@ -82,7 +82,7 @@ export async function runOutlookSync() {
       const bodyText = contentType.toLowerCase() === "html" ? null : m.body?.content ?? m.bodyPreview ?? null;
       const when = m.receivedDateTime ?? m.sentDateTime ?? null;
 
-      const [row] = await db
+      const [row] = await getDb()
         .insert(schema.emails)
         .values({
           prospectId: out.prospectId,
@@ -99,14 +99,14 @@ export async function runOutlookSync() {
         })
         .returning();
 
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: direction === "inbound" ? "email_reply" : "email_sent",
         emailId: row.id,
         prospectId: out.prospectId,
         metadata: { subject: m.subject, outlookMessageId: m.id, source: "outlook-sync" },
       });
       if (direction === "inbound") {
-        await db
+        await getDb()
           .update(schema.prospects)
           .set({ status: "replied", updatedAt: new Date() })
           .where(eq(schema.prospects.id, out.prospectId));

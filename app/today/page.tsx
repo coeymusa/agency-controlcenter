@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { and, eq, desc, isNull, isNotNull, gt, lt, count } from "drizzle-orm";
 import { computeFollowups } from "@/lib/followups";
 import { TodayActions } from "./TodayActions";
@@ -19,7 +19,7 @@ export default async function Today() {
   const now = new Date();
 
   // 1. Unread inbound — replies needing action
-  const replies = await db
+  const replies = await getDb()
     .select({
       id: schema.emails.id,
       subject: schema.emails.subject,
@@ -42,8 +42,8 @@ export default async function Today() {
   const followups = (await computeFollowups({})).slice(0, 20);
 
   // 3. Ready to send: mock_built + has email + no outbound yet, not snoozed
-  const allProspects = await db.select().from(schema.prospects);
-  const outboundCounts = await db
+  const allProspects = await getDb().select().from(schema.prospects);
+  const outboundCounts = await getDb()
     .select({ pid: schema.emails.prospectId, n: count() })
     .from(schema.emails)
     .where(eq(schema.emails.direction, "outbound"))
@@ -55,7 +55,7 @@ export default async function Today() {
     .slice(0, 20);
 
   // 4. Warm leads: opens/clicks but no reply, not yet in followup window
-  const warmCounts = await db
+  const warmCounts = await getDb()
     .select({ pid: schema.events.prospectId, n: count() })
     .from(schema.events)
     .where(eq(schema.events.type, "email_open"))
@@ -70,7 +70,7 @@ export default async function Today() {
 
   // 5. Coming up: snoozed prospects waking in the next 24h
   const wakeWindow = new Date(now.getTime() + 24 * 3600_000);
-  const comingUp = await db
+  const comingUp = await getDb()
     .select()
     .from(schema.prospects)
     .where(and(isNotNull(schema.prospects.snoozedUntil), gt(schema.prospects.snoozedUntil, now), lt(schema.prospects.snoozedUntil, wakeWindow)))
@@ -78,8 +78,8 @@ export default async function Today() {
     .limit(20);
 
   const totalToDo = replies.length + followups.length + readyToSend.length;
-  const hasFollowupTemplate = await db.select().from(schema.emailTemplates).where(eq(schema.emailTemplates.scope, "followup")).limit(1);
-  const hasColdTemplate = await db.select().from(schema.emailTemplates).where(eq(schema.emailTemplates.scope, "cold")).limit(1);
+  const hasFollowupTemplate = await getDb().select().from(schema.emailTemplates).where(eq(schema.emailTemplates.scope, "followup")).limit(1);
+  const hasColdTemplate = await getDb().select().from(schema.emailTemplates).where(eq(schema.emailTemplates.scope, "cold")).limit(1);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>

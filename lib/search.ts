@@ -1,4 +1,4 @@
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { desc } from "drizzle-orm";
 
 // Compact rows the command palette consumes. Kept small so we can ship
@@ -23,7 +23,7 @@ const PAGES: SearchItem[] = [
 
 export async function getSearchIndex(): Promise<SearchItem[]> {
   const [prospects, templates] = await Promise.all([
-    db.select({
+    getDb().select({
       slug: schema.prospects.slug,
       business: schema.prospects.business,
       contactEmail: schema.prospects.contactEmail,
@@ -31,7 +31,7 @@ export async function getSearchIndex(): Promise<SearchItem[]> {
       industry: schema.prospects.industry,
       status: schema.prospects.status,
     }).from(schema.prospects).orderBy(desc(schema.prospects.updatedAt)),
-    db.select({
+    getDb().select({
       id: schema.emailTemplates.id,
       name: schema.emailTemplates.name,
       scope: schema.emailTemplates.scope,

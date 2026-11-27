@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq } from "drizzle-orm";
 import { EditPanel } from "./EditPanel";
 import { ComposerArea } from "./ComposerArea";
@@ -20,29 +20,29 @@ const TYPE_PILL: Record<string, string> = {
 
 export default async function ProspectDetail({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [prospect] = await db
+  const [prospect] = await getDb()
     .select()
     .from(schema.prospects)
     .where(eq(schema.prospects.slug, slug))
     .limit(1);
   if (!prospect) notFound();
 
-  const emails = await db
+  const emails = await getDb()
     .select()
     .from(schema.emails)
     .where(eq(schema.emails.prospectId, prospect.id))
     .orderBy(desc(schema.emails.createdAt));
-  const events = await db
+  const events = await getDb()
     .select()
     .from(schema.events)
     .where(eq(schema.events.prospectId, prospect.id))
     .orderBy(desc(schema.events.occurredAt))
     .limit(200);
-  const links = await db
+  const links = await getDb()
     .select()
     .from(schema.links)
     .where(eq(schema.links.prospectId, prospect.id));
-  const [draft] = await db
+  const [draft] = await getDb()
     .select()
     .from(schema.emailDrafts)
     .where(eq(schema.emailDrafts.prospectId, prospect.id))
@@ -51,7 +51,7 @@ export default async function ProspectDetail({ params }: { params: Promise<{ slu
   // Per-email tracking aggregates for outbound emails in this thread
   const outboundIds = emails.filter((e) => e.direction === "outbound").map((e) => e.id);
   const trackRows = outboundIds.length
-    ? await db
+    ? await getDb()
         .select({
           emailId: schema.events.emailId,
           type: schema.events.type,
@@ -106,7 +106,7 @@ export default async function ProspectDetail({ params }: { params: Promise<{ slu
         pitchUrl={prospect.pitchUrl}
         business={prospect.business}
         prospectId={prospect.id}
-        templates={(await db.select().from(schema.emailTemplates).orderBy(desc2(schema.emailTemplates.updatedAt))).map((t) => ({ id: t.id, name: t.name, scope: t.scope, subject: t.subject, body: t.body }))}
+        templates={(await getDb().select().from(schema.emailTemplates).orderBy(desc2(schema.emailTemplates.updatedAt))).map((t) => ({ id: t.id, name: t.name, scope: t.scope, subject: t.subject, body: t.body }))}
         initialDraft={draft ? { subject: draft.subject, body: draft.body, fromAddr: draft.fromAddr, toAddr: draft.toAddr, inReplyTo: draft.inReplyTo, updatedAt: draft.updatedAt } : null}
         tracking={tracking}
         vars={{

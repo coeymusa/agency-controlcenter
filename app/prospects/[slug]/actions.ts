@@ -1,5 +1,5 @@
 "use server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
@@ -9,11 +9,11 @@ type Status =
   | "won" | "lost" | "ignored";
 
 export async function updateStatus(slug: string, status: Status) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
-  await db.update(schema.prospects).set({ status, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
+  await getDb().update(schema.prospects).set({ status, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
   if (existing.status !== status) {
-    await db.insert(schema.events).values({
+    await getDb().insert(schema.events).values({
       type: "status_change",
       prospectId: existing.id,
       metadata: { from: existing.status, to: status, via: "ui" },
@@ -27,35 +27,35 @@ export async function updateStatus(slug: string, status: Status) {
 export async function addTag(slug: string, tag: string) {
   const t = tag.trim();
   if (!t) return { ok: false };
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
   const tags = Array.from(new Set([...((existing.tags ?? []) as string[]), t]));
-  await db.update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
+  await getDb().update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
   revalidatePath(`/prospects/${slug}`);
   return { ok: true };
 }
 
 export async function removeTag(slug: string, tag: string) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
   const tags = ((existing.tags ?? []) as string[]).filter((x) => x !== tag);
-  await db.update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
+  await getDb().update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
   revalidatePath(`/prospects/${slug}`);
   return { ok: true };
 }
 
 export async function updateNotes(slug: string, notes: string) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
-  await db.update(schema.prospects).set({ notes, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
+  await getDb().update(schema.prospects).set({ notes, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
   revalidatePath(`/prospects/${slug}`);
   return { ok: true };
 }
 
 export async function updateContact(slug: string, fields: { contactName?: string; contactEmail?: string; website?: string; pitchUrl?: string; location?: string; industry?: string }) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
-  await db
+  await getDb()
     .update(schema.prospects)
     .set({
       contactName: fields.contactName ?? existing.contactName,
@@ -72,9 +72,9 @@ export async function updateContact(slug: string, fields: { contactName?: string
 }
 
 export async function updatePitchIssues(slug: string, pitchIssues: string) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false };
-  await db
+  await getDb()
     .update(schema.prospects)
     .set({ pitchIssues, updatedAt: new Date() })
     .where(eq(schema.prospects.id, existing.id));
@@ -84,18 +84,18 @@ export async function updatePitchIssues(slug: string, pitchIssues: string) {
 }
 
 export async function deleteProspect(slug: string) {
-  await db.delete(schema.prospects).where(eq(schema.prospects.slug, slug));
+  await getDb().delete(schema.prospects).where(eq(schema.prospects.slug, slug));
   revalidatePath(`/`);
   return { ok: true };
 }
 
 export async function cancelScheduled(emailId: number) {
   // Only remove rows that are still in the queue (not yet handed off to Resend)
-  const [row] = await db.select().from(schema.emails).where(eq(schema.emails.id, emailId)).limit(1);
+  const [row] = await getDb().select().from(schema.emails).where(eq(schema.emails.id, emailId)).limit(1);
   if (!row || row.resendMessageId) return { ok: false as const, error: "already sent" };
-  await db.delete(schema.links).where(eq(schema.links.emailId, emailId));
-  await db.delete(schema.events).where(eq(schema.events.emailId, emailId));
-  await db.delete(schema.emails).where(eq(schema.emails.id, emailId));
+  await getDb().delete(schema.links).where(eq(schema.links.emailId, emailId));
+  await getDb().delete(schema.events).where(eq(schema.events.emailId, emailId));
+  await getDb().delete(schema.emails).where(eq(schema.emails.id, emailId));
   revalidatePath("/scheduled");
   revalidatePath("/");
   return { ok: true as const };
@@ -103,7 +103,7 @@ export async function cancelScheduled(emailId: number) {
 
 // --- Drafts ---
 export async function saveDraft(prospectId: number, args: { subject: string; body: string; fromAddr?: string | null; toAddr?: string | null; inReplyTo?: string | null }) {
-  await db
+  await getDb()
     .insert(schema.emailDrafts)
     .values({
       prospectId,
@@ -121,7 +121,7 @@ export async function saveDraft(prospectId: number, args: { subject: string; bod
 }
 
 export async function clearDraft(prospectId: number) {
-  await db.delete(schema.emailDrafts).where(eq(schema.emailDrafts.prospectId, prospectId));
+  await getDb().delete(schema.emailDrafts).where(eq(schema.emailDrafts.prospectId, prospectId));
   return { ok: true as const };
 }
 
@@ -130,11 +130,11 @@ import { inArray } from "drizzle-orm";
 
 export async function bulkSetStatus(slugs: string[], status: Status) {
   if (slugs.length === 0) return { ok: true, count: 0 };
-  const before = await db.select().from(schema.prospects).where(inArray(schema.prospects.slug, slugs));
-  await db.update(schema.prospects).set({ status, updatedAt: new Date() }).where(inArray(schema.prospects.slug, slugs));
+  const before = await getDb().select().from(schema.prospects).where(inArray(schema.prospects.slug, slugs));
+  await getDb().update(schema.prospects).set({ status, updatedAt: new Date() }).where(inArray(schema.prospects.slug, slugs));
   for (const p of before) {
     if (p.status !== status) {
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: "status_change",
         prospectId: p.id,
         metadata: { from: p.status, to: status, via: "bulk" },
@@ -149,10 +149,10 @@ export async function bulkSetStatus(slugs: string[], status: Status) {
 export async function bulkAddTag(slugs: string[], tag: string) {
   const t = tag.trim();
   if (slugs.length === 0 || !t) return { ok: true, count: 0 };
-  const rows = await db.select().from(schema.prospects).where(inArray(schema.prospects.slug, slugs));
+  const rows = await getDb().select().from(schema.prospects).where(inArray(schema.prospects.slug, slugs));
   for (const p of rows) {
     const tags = Array.from(new Set([...((p.tags ?? []) as string[]), t]));
-    await db.update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, p.id));
+    await getDb().update(schema.prospects).set({ tags, updatedAt: new Date() }).where(eq(schema.prospects.id, p.id));
   }
   revalidatePath("/");
   return { ok: true, count: rows.length };
@@ -161,7 +161,7 @@ export async function bulkAddTag(slugs: string[], tag: string) {
 export async function bulkSnooze(slugs: string[], days: number | null) {
   if (slugs.length === 0) return { ok: true, count: 0 };
   const until = days === null ? null : new Date(Date.now() + days * 86400_000);
-  await db.update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(inArray(schema.prospects.slug, slugs));
+  await getDb().update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(inArray(schema.prospects.slug, slugs));
   revalidatePath("/");
   revalidatePath("/followups");
   return { ok: true, count: slugs.length };
@@ -169,7 +169,7 @@ export async function bulkSnooze(slugs: string[], days: number | null) {
 
 export async function bulkDelete(slugs: string[]) {
   if (slugs.length === 0) return { ok: true, count: 0 };
-  await db.delete(schema.prospects).where(inArray(schema.prospects.slug, slugs));
+  await getDb().delete(schema.prospects).where(inArray(schema.prospects.slug, slugs));
   revalidatePath("/");
   return { ok: true, count: slugs.length };
 }
@@ -181,7 +181,7 @@ export async function sendPitchEmail(
   const { getSetting } = await import("@/lib/settings");
   const { resendSend, rewriteLinks, htmlWithPixel, textToHtml, senderForTags } = await import("@/lib/resend");
   const { shortCode } = await import("@/lib/auth");
-  const [prospect] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [prospect] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!prospect) return { ok: false, error: "prospect not found" };
   let sender: { apiKey?: string; from?: string; replyTo?: string };
   try {
@@ -204,7 +204,7 @@ export async function sendPitchEmail(
   const scheduled = args.scheduledFor ? new Date(args.scheduledFor) : null;
   const isScheduled = scheduled !== null && scheduled.getTime() > Date.now() + 30_000; // 30s buffer
 
-  const [emailRow] = await db.insert(schema.emails).values({
+  const [emailRow] = await getDb().insert(schema.emails).values({
     prospectId: prospect.id,
     direction: "outbound",
     subject: args.subject,
@@ -220,7 +220,7 @@ export async function sendPitchEmail(
   const gen = () => { let c; do { c = shortCode(8); } while (used.has(c)); used.add(c); return c; };
   const { body: rewrittenText, links } = rewriteLinks(bodyWithSig, gen, base);
   for (const l of links) {
-    await db.insert(schema.links).values({ code: l.code, emailId: emailRow.id, prospectId: prospect.id, target: l.target });
+    await getDb().insert(schema.links).values({ code: l.code, emailId: emailRow.id, prospectId: prospect.id, target: l.target });
   }
   let html = textToHtml(rewrittenText);
   html = htmlWithPixel(html, emailRow.id, base);
@@ -228,8 +228,8 @@ export async function sendPitchEmail(
   // If the user picked a future time, save the row and return — the cron
   // dispatcher will send it when its time arrives.
   if (isScheduled) {
-    await db.update(schema.emails).set({ bodyHtml: html }).where(eq(schema.emails.id, emailRow.id));
-    await db.insert(schema.events).values({
+    await getDb().update(schema.emails).set({ bodyHtml: html }).where(eq(schema.emails.id, emailRow.id));
+    await getDb().insert(schema.events).values({
       type: "note",
       emailId: emailRow.id,
       prospectId: prospect.id,
@@ -247,18 +247,18 @@ export async function sendPitchEmail(
       inReplyTo: args.inReplyToInternetMessageId,
       apiKey: sender.apiKey, replyTo: sender.replyTo,
     });
-    await db.update(schema.emails).set({ bodyHtml: html, resendMessageId: sent.id }).where(eq(schema.emails.id, emailRow.id));
-    await db.insert(schema.events).values({
+    await getDb().update(schema.emails).set({ bodyHtml: html, resendMessageId: sent.id }).where(eq(schema.emails.id, emailRow.id));
+    await getDb().insert(schema.events).values({
       type: "email_sent", emailId: emailRow.id, prospectId: prospect.id,
       metadata: { subject: args.subject, provider: "resend", resendMessageId: sent.id },
     });
-    await db.update(schema.prospects).set({ status: "emailed", updatedAt: new Date() }).where(eq(schema.prospects.id, prospect.id));
+    await getDb().update(schema.prospects).set({ status: "emailed", updatedAt: new Date() }).where(eq(schema.prospects.id, prospect.id));
     revalidatePath(`/prospects/${slug}`);
     revalidatePath(`/`);
     return { ok: true, emailId: emailRow.id, resendId: sent.id };
   } catch (e) {
-    await db.delete(schema.links).where(eq(schema.links.emailId, emailRow.id));
-    await db.delete(schema.emails).where(eq(schema.emails.id, emailRow.id));
+    await getDb().delete(schema.links).where(eq(schema.links.emailId, emailRow.id));
+    await getDb().delete(schema.emails).where(eq(schema.emails.id, emailRow.id));
     return { ok: false, error: String(e) };
   }
 }

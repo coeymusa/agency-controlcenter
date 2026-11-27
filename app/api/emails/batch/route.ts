@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer, shortCode } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   for (const d of parsed.data.emails) {
     let prospectId = d.prospectId;
     if (!prospectId && d.prospectSlug) {
-      const [p] = await db
+      const [p] = await getDb()
         .select()
         .from(schema.prospects)
         .where(eq(schema.prospects.slug, d.prospectSlug))
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       results.push({ ok: false, error: "no prospect", input: d });
       continue;
     }
-    const [row] = await db
+    const [row] = await getDb()
       .insert(schema.emails)
       .values({
         prospectId,
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     if (d.trackLinks?.length) {
       for (const tl of d.trackLinks) {
         const code = shortCode(8);
-        await db.insert(schema.links).values({
+        await getDb().insert(schema.links).values({
           code,
           emailId: row.id,
           prospectId,
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await db.insert(schema.events).values({
+    await getDb().insert(schema.events).values({
       type: d.direction === "outbound" ? "email_sent" : "email_reply",
       emailId: row.id,
       prospectId,
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (d.direction === "outbound") {
-      await db
+      await getDb()
         .update(schema.prospects)
         .set({ status: "emailed", updatedAt: new Date() })
         .where(eq(schema.prospects.id, prospectId));

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer } from "@/lib/auth";
 import { desc, eq } from "drizzle-orm";
 
@@ -14,18 +14,18 @@ export async function GET(
   const auth = requireBearer(req);
   if (auth) return auth;
   const { slug } = await params;
-  const [prospect] = await db
+  const [prospect] = await getDb()
     .select()
     .from(schema.prospects)
     .where(eq(schema.prospects.slug, slug))
     .limit(1);
   if (!prospect) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const emails = await db
+  const emails = await getDb()
     .select()
     .from(schema.emails)
     .where(eq(schema.emails.prospectId, prospect.id))
     .orderBy(desc(schema.emails.createdAt));
-  const events = await db
+  const events = await getDb()
     .select()
     .from(schema.events)
     .where(eq(schema.events.prospectId, prospect.id))
@@ -74,7 +74,7 @@ export async function PATCH(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid", issues: parsed.error.issues }, { status: 400 });
   }
-  const [existing] = await db
+  const [existing] = await getDb()
     .select()
     .from(schema.prospects)
     .where(eq(schema.prospects.slug, slug))
@@ -82,14 +82,14 @@ export async function PATCH(
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const patch: Record<string, unknown> = { ...parsed.data, updatedAt: new Date() };
-  const [row] = await db
+  const [row] = await getDb()
     .update(schema.prospects)
     .set(patch)
     .where(eq(schema.prospects.id, existing.id))
     .returning();
 
   if (parsed.data.status && parsed.data.status !== existing.status) {
-    await db.insert(schema.events).values({
+    await getDb().insert(schema.events).values({
       type: "status_change",
       prospectId: row.id,
       metadata: { from: existing.status, to: row.status, via: "patch" },
@@ -105,12 +105,12 @@ export async function DELETE(
   const auth = requireBearer(req);
   if (auth) return auth;
   const { slug } = await params;
-  const [existing] = await db
+  const [existing] = await getDb()
     .select()
     .from(schema.prospects)
     .where(eq(schema.prospects.slug, slug))
     .limit(1);
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  await db.delete(schema.prospects).where(eq(schema.prospects.id, existing.id));
+  await getDb().delete(schema.prospects).where(eq(schema.prospects.id, existing.id));
   return NextResponse.json({ deleted: true, slug });
 }

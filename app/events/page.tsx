@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const TYPE_PILL: Record<string, string> = {
 };
 
 export default async function EventsPage() {
-  const rows = await db
+  const rows = await getDb()
     .select({
       id: schema.events.id,
       type: schema.events.type,

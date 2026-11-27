@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq, inArray, sql, and } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
   const filter: Filter = (FILTERS.some((f) => f.id === sp.filter) ? sp.filter : "all") as Filter;
   const q = (sp.q ?? "").trim().toLowerCase();
 
-  const sent = await db
+  const sent = await getDb()
     .select({
       id: schema.emails.id,
       subject: schema.emails.subject,
@@ -68,7 +68,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
   // Aggregate events per email
   type AggRow = { emailId: number | null; type: string; n: number; first: Date | null; last: Date | null };
   const eventAgg: AggRow[] = ids.length
-    ? ((await db
+    ? ((await getDb()
         .select({
           emailId: schema.events.emailId,
           type: schema.events.type,
@@ -83,7 +83,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
 
   // Replies
   const replyRows = prospectIds.length
-    ? await db
+    ? await getDb()
         .select({
           prospectId: schema.emails.prospectId,
           n: sql<number>`count(*)::int`,
@@ -116,7 +116,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
   }
 
   // Recent activity feed: latest 40 open/click/reply events across all sends
-  const recentActivity = await db
+  const recentActivity = await getDb()
     .select({
       eventId: schema.events.id,
       type: schema.events.type,

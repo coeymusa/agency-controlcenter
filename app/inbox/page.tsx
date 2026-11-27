@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq, desc, and, isNull, or, ilike } from "drizzle-orm";
 import { InboxRow } from "./InboxRow";
 import { InboxSearch } from "./InboxSearch";
@@ -29,7 +29,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
     );
   }
 
-  const rows = await db
+  const rows = await getDb()
     .select({
       id: schema.emails.id,
       subject: schema.emails.subject,

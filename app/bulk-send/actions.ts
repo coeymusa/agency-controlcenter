@@ -1,5 +1,5 @@
 "use server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq, and, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { substitute, type Vars } from "@/lib/templates";
@@ -15,7 +15,7 @@ export type BulkFilter = {
 };
 
 export async function matchProspects(filter: Omit<BulkFilter, "templateId">) {
-  let rows = await db.select().from(schema.prospects);
+  let rows = await getDb().select().from(schema.prospects);
   rows = rows.filter((p) => !!p.contactEmail);
   if (filter.slugs?.length) {
     const allow = new Set(filter.slugs);
@@ -30,7 +30,7 @@ export async function matchProspects(filter: Omit<BulkFilter, "templateId">) {
 }
 
 export async function previewBulkSend(filter: BulkFilter) {
-  const [tpl] = await db.select().from(schema.emailTemplates).where(eq(schema.emailTemplates.id, filter.templateId)).limit(1);
+  const [tpl] = await getDb().select().from(schema.emailTemplates).where(eq(schema.emailTemplates.id, filter.templateId)).limit(1);
   if (!tpl) return { ok: false as const, error: "template not found" };
   const matched = await matchProspects(filter);
   const { getSetting } = await import("@/lib/settings");
@@ -59,7 +59,7 @@ export async function previewBulkSend(filter: BulkFilter) {
 }
 
 export async function executeBulkSend(filter: BulkFilter): Promise<{ ok: true; sent: number; failed: { slug: string; error: string }[] } | { ok: false; error: string }> {
-  const [tpl] = await db.select().from(schema.emailTemplates).where(eq(schema.emailTemplates.id, filter.templateId)).limit(1);
+  const [tpl] = await getDb().select().from(schema.emailTemplates).where(eq(schema.emailTemplates.id, filter.templateId)).limit(1);
   if (!tpl) return { ok: false, error: "template not found" };
   const matched = await matchProspects(filter);
   const { getSetting } = await import("@/lib/settings");

@@ -1,4 +1,4 @@
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { and, eq, desc } from "drizzle-orm";
 
 export type FollowupRow = {
@@ -17,7 +17,7 @@ export async function computeFollowups(opts: { minDays?: number; includeSnoozed?
   const minDays = opts.minDays ?? FOLLOWUP_DEFAULT_DAYS;
   const now = Date.now();
 
-  const all = await db
+  const all = await getDb()
     .select()
     .from(schema.prospects)
     .where(
@@ -30,7 +30,7 @@ export async function computeFollowups(opts: { minDays?: number; includeSnoozed?
     );
 
   // Per-prospect: latest outbound and latest inbound. Done in JS to keep simple.
-  const out = await db.select({
+  const out = await getDb().select({
     prospectId: schema.emails.prospectId,
     sentAt: schema.emails.sentAt,
     subject: schema.emails.subject,

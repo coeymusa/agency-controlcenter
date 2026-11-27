@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc, eq, count, and, isNull } from "drizzle-orm";
 import { ALL_STATUSES } from "@/lib/classify";
 import { Sidebar, type Facet } from "./components/Sidebar";
@@ -40,7 +40,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams;
   const view = (sp.view ?? "list") as NonNullable<SP["view"]>;
 
-  const all = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
+  const all = await getDb().select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
 
   // Build facet counts from the unfiltered set so user can always see the
   // full menu of regions/sectors/tags they could pick.
@@ -73,12 +73,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   });
 
   // Open / click totals per prospect
-  const opensByProspect = await db
+  const opensByProspect = await getDb()
     .select({ pid: schema.events.prospectId, n: count() })
     .from(schema.events)
     .where(eq(schema.events.type, "email_open"))
     .groupBy(schema.events.prospectId);
-  const clicksByProspect = await db
+  const clicksByProspect = await getDb()
     .select({ pid: schema.events.prospectId, n: count() })
     .from(schema.events)
     .where(eq(schema.events.type, "link_click"))
@@ -86,7 +86,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
   const opensMap = new Map(opensByProspect.map((r) => [r.pid, Number(r.n)]));
   const clicksMap = new Map(clicksByProspect.map((r) => [r.pid, Number(r.n)]));
 
-  const unreadByProspect = await db
+  const unreadByProspect = await getDb()
     .select({ pid: schema.emails.prospectId, n: count() })
     .from(schema.emails)
     .where(and(eq(schema.emails.direction, "inbound"), isNull(schema.emails.readAt)))

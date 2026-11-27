@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { db, schema } from "../lib/db";
+import { getDb, schema } from "../lib/db";
 import { substitute, type Vars } from "../lib/templates";
 import { desc, eq } from "drizzle-orm";
 import fs from "node:fs";
@@ -24,7 +24,7 @@ async function main() {
   if (!TOKEN) throw new Error("token not found");
 
   // Same selection the /today one-click send uses: most-recent cold template.
-  const [tpl] = await db
+  const [tpl] = await getDb()
     .select()
     .from(schema.emailTemplates)
     .where(eq(schema.emailTemplates.scope, "cold"))
@@ -33,7 +33,7 @@ async function main() {
   console.log(`Template: #${tpl.id} ${tpl.name}`);
 
   for (const slug of SLUGS) {
-    const [p] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+    const [p] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
     if (!p) { console.log(`SKIP ${slug}: not found`); continue; }
     const vars: Vars = {
       business: p.business, contactName: p.contactName, contactEmail: p.contactEmail,

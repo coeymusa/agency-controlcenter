@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq, desc, and, gte } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export default async function SentEmailDetail({ params }: { params: Promise<{ id
   const id = Number(idStr);
   if (!Number.isFinite(id)) notFound();
 
-  const [email] = await db
+  const [email] = await getDb()
     .select()
     .from(schema.emails)
     .where(eq(schema.emails.id, id))
@@ -42,16 +42,16 @@ export default async function SentEmailDetail({ params }: { params: Promise<{ id
   if (!email) notFound();
 
   const [prospect] = email.prospectId
-    ? await db.select().from(schema.prospects).where(eq(schema.prospects.id, email.prospectId)).limit(1)
+    ? await getDb().select().from(schema.prospects).where(eq(schema.prospects.id, email.prospectId)).limit(1)
     : [null];
 
-  const events = await db
+  const events = await getDb()
     .select()
     .from(schema.events)
     .where(eq(schema.events.emailId, id))
     .orderBy(desc(schema.events.occurredAt));
 
-  const links = await db
+  const links = await getDb()
     .select()
     .from(schema.links)
     .where(eq(schema.links.emailId, id))
@@ -59,7 +59,7 @@ export default async function SentEmailDetail({ params }: { params: Promise<{ id
 
   // Inbound replies on the same prospect, sent after this email
   const replies = email.prospectId
-    ? await db
+    ? await getDb()
         .select()
         .from(schema.emails)
         .where(

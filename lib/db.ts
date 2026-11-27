@@ -3,12 +3,12 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
 import { SCHEMA_SQL } from "./schema-sql";
 
-const url = process.env.DATABASE_URL ?? "";
-if (!url) {
-  throw new Error("DATABASE_URL is required (set it in .env or Vercel env vars).");
-}
-
 function makeDb() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (!url) {
+    throw new Error("DATABASE_URL is required (set it in .env or Vercel env vars).");
+  }
+
   // postgres-js works equally well against Supabase (direct or pooler),
   // Neon, plain Postgres, etc. `prepare: false` is needed when going through
   // a transaction pooler (Supabase pooler on port 6543) because pgbouncer
@@ -26,16 +26,23 @@ function makeDb() {
 
 type Handle = ReturnType<typeof makeDb>;
 const g = globalThis as unknown as { __ccDb?: Handle; __ccInit?: boolean };
-if (!g.__ccDb) {
-  g.__ccDb = makeDb();
+function getHandle(): Handle {
+  return (g.__ccDb ??= makeDb());
 }
-export const db = g.__ccDb.drizzle;
-export const sqlClient = g.__ccDb.client;
+
+export function getDb() {
+  return getHandle().drizzle;
+}
+
+export function getSqlClient() {
+  return getHandle().client;
+}
+
 export { schema };
 
 // Lazy idempotent schema bootstrap on first use. Safe to call repeatedly.
 export async function ensureSchema(): Promise<void> {
   if (g.__ccInit) return;
-  await sqlClient.unsafe(SCHEMA_SQL);
+  await getSqlClient().unsafe(SCHEMA_SQL);
   g.__ccInit = true;
 }

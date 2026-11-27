@@ -1,11 +1,11 @@
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc } from "drizzle-orm";
 import { TemplatesEditor } from "./TemplatesEditor";
 
 export const dynamic = "force-dynamic";
 
 export default async function Templates() {
-  const rows = await db.select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
+  const rows = await getDb().select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>

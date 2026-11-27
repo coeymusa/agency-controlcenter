@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { CancelButton } from "./CancelButton";
 
@@ -18,7 +18,7 @@ function whenRel(t: Date | string): string {
 }
 
 export default async function Scheduled() {
-  const rows = await db
+  const rows = await getDb()
     .select({
       id: schema.emails.id,
       subject: schema.emails.subject,

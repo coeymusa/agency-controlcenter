@@ -7,7 +7,7 @@
  */
 import "dotenv/config";
 import { google, gmail_v1 } from "googleapis";
-import { db, schema } from "../lib/db.js";
+import { getDb, schema } from "../lib/db.js";
 import { and, eq, isNotNull } from "drizzle-orm";
 
 function gmailClient() {
@@ -44,7 +44,7 @@ function header(msg: gmail_v1.Schema$Message, name: string): string | null {
 
 async function main() {
   const gmail = gmailClient();
-  const sent = await db
+  const sent = await getDb()
     .select()
     .from(schema.emails)
     .where(and(eq(schema.emails.direction, "outbound"), isNotNull(schema.emails.gmailThreadId)));
@@ -59,7 +59,7 @@ async function main() {
     const msgs = thread.data.messages ?? [];
     for (const msg of msgs) {
       if (!msg.id) continue;
-      const existing = await db
+      const existing = await getDb()
         .select()
         .from(schema.emails)
         .where(eq(schema.emails.gmailMessageId, msg.id))
@@ -74,7 +74,7 @@ async function main() {
       const direction = isFromMe ? "outbound" : "inbound";
       const { text, html } = decodeBody(msg.payload);
 
-      const [row] = await db
+      const [row] = await getDb()
         .insert(schema.emails)
         .values({
           prospectId: out.prospectId,
@@ -90,14 +90,14 @@ async function main() {
         })
         .returning();
 
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: direction === "inbound" ? "email_reply" : "email_sent",
         emailId: row.id,
         prospectId: out.prospectId,
         metadata: { subject, gmailMessageId: msg.id },
       });
       if (direction === "inbound") {
-        await db
+        await getDb()
           .update(schema.prospects)
           .set({ status: "replied", updatedAt: new Date() })
           .where(eq(schema.prospects.id, out.prospectId));

@@ -1,12 +1,12 @@
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { desc } from "drizzle-orm";
 import { BulkSendUI } from "./BulkSendUI";
 
 export const dynamic = "force-dynamic";
 
 export default async function BulkSend() {
-  const templates = await db.select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
-  const prospects = await db.select().from(schema.prospects);
+  const templates = await getDb().select().from(schema.emailTemplates).orderBy(desc(schema.emailTemplates.updatedAt));
+  const prospects = await getDb().select().from(schema.prospects);
   const regions = Array.from(new Set(prospects.map((p) => p.location).filter(Boolean))).sort() as string[];
   const sectors = Array.from(new Set(prospects.map((p) => p.industry).filter(Boolean))).sort() as string[];
   const tags = Array.from(new Set(prospects.flatMap((p) => (p.tags ?? []) as string[]))).sort();

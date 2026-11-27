@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
 type Status =
@@ -9,11 +9,11 @@ type Status =
   | "won" | "lost" | "ignored";
 
 export async function paletteSetStatus(slug: string, status: Status) {
-  const [existing] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [existing] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!existing) return { ok: false as const, error: "not found" };
-  await db.update(schema.prospects).set({ status, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
+  await getDb().update(schema.prospects).set({ status, updatedAt: new Date() }).where(eq(schema.prospects.id, existing.id));
   if (existing.status !== status) {
-    await db.insert(schema.events).values({
+    await getDb().insert(schema.events).values({
       type: "status_change", prospectId: existing.id,
       metadata: { from: existing.status, to: status, via: "palette" },
     });
@@ -24,7 +24,7 @@ export async function paletteSetStatus(slug: string, status: Status) {
 
 export async function paletteSnooze(slug: string, days: number | null) {
   const until = days === null ? null : new Date(Date.now() + days * 86400_000);
-  await db.update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(eq(schema.prospects.slug, slug));
+  await getDb().update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(eq(schema.prospects.slug, slug));
   revalidatePath("/"); revalidatePath("/followups");
   return { ok: true as const };
 }

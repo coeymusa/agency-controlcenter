@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { getSetting } from "@/lib/settings";
 import { resendSend, textToHtml } from "@/lib/resend";
 import { eq, or, desc } from "drizzle-orm";
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
   // 1. Try to match by in_reply_to / references → find the original outbound
   let prospectId: number | null = null;
   if (inReplyTo) {
-    const [hit] = await db
+    const [hit] = await getDb()
       .select()
       .from(schema.emails)
       .where(or(eq(schema.emails.internetMessageId, inReplyTo), eq(schema.emails.resendMessageId, inReplyTo)))
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
 
   // 2. Fall back: match by sender → prospect.contactEmail
   if (!prospectId && fromAddr) {
-    const [hit] = await db
+    const [hit] = await getDb()
       .select()
       .from(schema.prospects)
       .where(eq(schema.prospects.contactEmail, fromAddr))
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, matched: false, forwarded, fromAddr, toAddr });
   }
 
-  const [row] = await db
+  const [row] = await getDb()
     .insert(schema.emails)
     .values({
       prospectId,
@@ -172,14 +172,14 @@ export async function POST(req: NextRequest) {
     })
     .returning();
 
-  await db.insert(schema.events).values({
+  await getDb().insert(schema.events).values({
     type: "email_reply",
     emailId: row.id,
     prospectId,
     metadata: { subject, provider: "resend", inReplyTo, emailId },
   });
 
-  await db.update(schema.prospects)
+  await getDb().update(schema.prospects)
     .set({ status: "replied", updatedAt: new Date() })
     .where(eq(schema.prospects.id, prospectId));
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer } from "@/lib/auth";
 import { desc } from "drizzle-orm";
 
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const auth = requireBearer(req);
   if (auth) return auth;
   const fmt = req.nextUrl.searchParams.get("format") ?? "csv";
-  const rows = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
+  const rows = await getDb().select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
 
   if (fmt === "json") {
     return NextResponse.json({ prospects: rows });

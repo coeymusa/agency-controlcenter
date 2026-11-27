@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer, slugify } from "@/lib/auth";
 import { desc, eq } from "drizzle-orm";
 
@@ -40,7 +40,7 @@ const upsertSchema = z.object({
 export async function GET(req: NextRequest) {
   const auth = requireBearer(req);
   if (auth) return auth;
-  const rows = await db.select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
+  const rows = await getDb().select().from(schema.prospects).orderBy(desc(schema.prospects.updatedAt));
   return NextResponse.json({ prospects: rows });
 }
 
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   }
   const d = parsed.data;
   const slug = slugify(d.slug ?? d.business);
-  const existing = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const existing = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
 
   if (existing.length > 0) {
     const patch: Record<string, unknown> = { updatedAt: new Date() };
@@ -72,13 +72,13 @@ export async function POST(req: NextRequest) {
     if (d.pitchDeployedAt !== undefined) {
       patch.pitchDeployedAt = d.pitchDeployedAt ? new Date(d.pitchDeployedAt) : null;
     }
-    const [row] = await db
+    const [row] = await getDb()
       .update(schema.prospects)
       .set(patch)
       .where(eq(schema.prospects.id, existing[0].id))
       .returning();
     if (patch.status !== undefined) {
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: "status_change",
         prospectId: row.id,
         metadata: { newStatus: row.status, via: "api" },
@@ -103,8 +103,8 @@ export async function POST(req: NextRequest) {
     pitchDeployedAt: d.pitchDeployedAt ? new Date(d.pitchDeployedAt) : null,
     updatedAt: new Date(),
   };
-  const [row] = await db.insert(schema.prospects).values(values).returning();
-  await db.insert(schema.events).values({
+  const [row] = await getDb().insert(schema.prospects).values(values).returning();
+  await getDb().insert(schema.events).values({
     type: "status_change",
     prospectId: row.id,
     metadata: { newStatus: row.status, via: "api", created: true },

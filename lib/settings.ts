@@ -1,4 +1,4 @@
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { eq } from "drizzle-orm";
 
 // Setting keys we know about. Stored in the DB and editable from /settings.
@@ -51,7 +51,7 @@ export const SECRET_KEYS: ReadonlySet<SettingKey> = new Set<SettingKey>([
 ]);
 
 export async function getSetting(key: SettingKey): Promise<string | null> {
-  const [row] = await db.select().from(schema.settings).where(eq(schema.settings.key, key)).limit(1);
+  const [row] = await getDb().select().from(schema.settings).where(eq(schema.settings.key, key)).limit(1);
   if (row?.value && row.value.length > 0) return row.value;
   const envFallback = process.env[key];
   return envFallback && envFallback.length > 0 ? envFallback : null;
@@ -66,14 +66,14 @@ export async function getSettings(keys: readonly SettingKey[]): Promise<Record<s
 export async function setSetting(key: SettingKey, value: string | null): Promise<void> {
   const isSecret = SECRET_KEYS.has(key);
   const v = value && value.length > 0 ? value : null;
-  await db
+  await getDb()
     .insert(schema.settings)
     .values({ key, value: v, isSecret })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value: v, isSecret, updatedAt: new Date() } });
 }
 
 export async function listSettings(): Promise<{ key: string; value: string | null; isSecret: boolean; fromEnv: boolean }[]> {
-  const rows = await db.select().from(schema.settings);
+  const rows = await getDb().select().from(schema.settings);
   const map = new Map(rows.map((r) => [r.key, r]));
   return SETTING_KEYS.map((k) => {
     const row = map.get(k);

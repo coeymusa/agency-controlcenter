@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { requireBearer, shortCode } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { resendSend, rewriteLinks, htmlWithPixel, textToHtml, senderForTags } from "@/lib/resend";
@@ -32,14 +32,14 @@ export async function POST(req: NextRequest) {
   let prospectId = d.prospectId;
   let prospect: typeof schema.prospects.$inferSelect | undefined;
   if (!prospectId && d.prospectSlug) {
-    const [p] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, d.prospectSlug)).limit(1);
+    const [p] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, d.prospectSlug)).limit(1);
     if (!p) return NextResponse.json({ error: "Prospect not found" }, { status: 404 });
     prospect = p;
     prospectId = p.id;
   }
   if (!prospectId) return NextResponse.json({ error: "prospectId or prospectSlug required" }, { status: 400 });
   if (!prospect) {
-    const [p] = await db.select().from(schema.prospects).where(eq(schema.prospects.id, prospectId)).limit(1);
+    const [p] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.id, prospectId)).limit(1);
     if (!p) return NextResponse.json({ error: "Prospect not found" }, { status: 404 });
     prospect = p;
   }
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   if (!base) return NextResponse.json({ error: "PUBLIC_BASE_URL not set — open /settings" }, { status: 400 });
 
   // 1. Insert the email row first so we have an ID for the tracking pixel
-  const [emailRow] = await db
+  const [emailRow] = await getDb()
     .insert(schema.emails)
     .values({
       prospectId,
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
 
   // 4. Persist the link rows so /t/c/<code> can resolve them
   for (const l of codes) {
-    await db.insert(schema.links).values({
+    await getDb().insert(schema.links).values({
       code: l.code,
       emailId: emailRow.id,
       prospectId,
@@ -117,23 +117,23 @@ export async function POST(req: NextRequest) {
       text: rewrittenText,
       apiKey: sender.apiKey,
     });
-    await db.update(schema.emails)
+    await getDb().update(schema.emails)
       .set({ bodyHtml: html, resendMessageId: sent.id })
       .where(eq(schema.emails.id, emailRow.id));
-    await db.insert(schema.events).values({
+    await getDb().insert(schema.events).values({
       type: "email_sent",
       emailId: emailRow.id,
       prospectId,
       metadata: { subject: d.subject, provider: "resend", resendMessageId: sent.id },
     });
-    await db.update(schema.prospects)
+    await getDb().update(schema.prospects)
       .set({ status: "emailed", updatedAt: new Date() })
       .where(eq(schema.prospects.id, prospectId));
     return NextResponse.json({ ok: true, email: { id: emailRow.id }, resendId: sent.id, links: codes });
   } catch (e) {
     // Roll back: delete the email row + link rows we inserted
-    await db.delete(schema.links).where(eq(schema.links.emailId, emailRow.id));
-    await db.delete(schema.emails).where(eq(schema.emails.id, emailRow.id));
+    await getDb().delete(schema.links).where(eq(schema.links.emailId, emailRow.id));
+    await getDb().delete(schema.emails).where(eq(schema.emails.id, emailRow.id));
     return NextResponse.json({ ok: false, error: String(e) }, { status: 500 });
   }
 }

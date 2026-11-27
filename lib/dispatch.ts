@@ -1,4 +1,4 @@
-import { db, schema } from "./db";
+import { getDb, schema } from "./db";
 import { and, eq, isNull, lte, isNotNull } from "drizzle-orm";
 import { getSetting } from "./settings";
 import { resendSend, rewriteLinks, htmlWithPixel, textToHtml, senderForTags } from "./resend";
@@ -8,7 +8,7 @@ import { shortCode } from "./auth";
 // been handed off to Resend yet. Idempotent — safe to call on every cron tick.
 export async function dispatchScheduled(): Promise<{ sent: number; failed: { emailId: number; error: string }[]; scanned: number }> {
   const now = new Date();
-  const due = await db
+  const due = await getDb()
     .select()
     .from(schema.emails)
     .where(and(
@@ -35,11 +35,11 @@ export async function dispatchScheduled(): Promise<{ sent: number; failed: { ema
 
       // Ensure link rows exist for any tracked codes we just generated
       for (const l of links) {
-        await db.insert(schema.links).values({ code: l.code, emailId: e.id, prospectId: e.prospectId, target: l.target });
+        await getDb().insert(schema.links).values({ code: l.code, emailId: e.id, prospectId: e.prospectId, target: l.target });
       }
 
       const html = htmlWithPixel(textToHtml(rewrittenText), e.id, base);
-      const [prospect] = await db
+      const [prospect] = await getDb()
         .select()
         .from(schema.prospects)
         .where(eq(schema.prospects.id, e.prospectId))
@@ -55,16 +55,16 @@ export async function dispatchScheduled(): Promise<{ sent: number; failed: { ema
         apiKey: sender.apiKey,
         replyTo: sender.replyTo,
       });
-      await db.update(schema.emails)
+      await getDb().update(schema.emails)
         .set({ resendMessageId: result.id, sentAt: new Date(), bodyHtml: html })
         .where(eq(schema.emails.id, e.id));
-      await db.insert(schema.events).values({
+      await getDb().insert(schema.events).values({
         type: "email_sent",
         emailId: e.id,
         prospectId: e.prospectId,
         metadata: { subject: e.subject, provider: "resend", resendMessageId: result.id, scheduled: true },
       });
-      await db.update(schema.prospects)
+      await getDb().update(schema.prospects)
         .set({ status: "emailed", updatedAt: new Date() })
         .where(eq(schema.prospects.id, e.prospectId));
       sent++;

@@ -1,5 +1,5 @@
 "use server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq, and, desc, isNull, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { sendPitchEmail } from "@/app/prospects/[slug]/actions";
@@ -23,14 +23,14 @@ export async function previewBulkSends(
 ): Promise<{ rows: BulkPreviewRow[]; templateName: string | null }> {
   if (slugs.length === 0) return { rows: [], templateName: null };
 
-  const [tpl] = await db
+  const [tpl] = await getDb()
     .select()
     .from(schema.emailTemplates)
     .where(eq(schema.emailTemplates.scope, scope))
     .orderBy(desc(schema.emailTemplates.updatedAt))
     .limit(1);
 
-  const prospects = await db
+  const prospects = await getDb()
     .select()
     .from(schema.prospects)
     .where(inArray(schema.prospects.slug, slugs));
@@ -71,11 +71,11 @@ export async function previewBulkSends(
 // One-click send using the first template that matches the given scope.
 // scope = "followup" for bump emails, "cold" for first contacts, etc.
 export async function oneClickSend(slug: string, scope: "cold" | "followup" | "breakup" | "other"): Promise<{ ok: true; emailId: number } | { ok: false; error: string }> {
-  const [prospect] = await db.select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
+  const [prospect] = await getDb().select().from(schema.prospects).where(eq(schema.prospects.slug, slug)).limit(1);
   if (!prospect) return { ok: false, error: "prospect not found" };
   if (!prospect.contactEmail) return { ok: false, error: "no contact email — set one in the prospect detail page first" };
 
-  const [tpl] = await db
+  const [tpl] = await getDb()
     .select()
     .from(schema.emailTemplates)
     .where(eq(schema.emailTemplates.scope, scope))
@@ -136,7 +136,7 @@ export async function bulkSendReady(
 
 export async function dismissToday(slug: string, days = 1) {
   const until = new Date(Date.now() + days * 86400_000);
-  await db.update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(eq(schema.prospects.slug, slug));
+  await getDb().update(schema.prospects).set({ snoozedUntil: until, updatedAt: new Date() }).where(eq(schema.prospects.slug, slug));
   revalidatePath("/today");
   revalidatePath("/");
   return { ok: true };

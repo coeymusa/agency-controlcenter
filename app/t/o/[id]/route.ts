@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, schema } from "@/lib/db";
+import { getDb, schema } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
 const PIXEL = Buffer.from(
@@ -15,9 +15,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const id = parseInt(raw.replace(/\.png$/, ""), 10);
   if (Number.isFinite(id) && id > 0) {
     try {
-      const [email] = await db.select().from(schema.emails).where(eq(schema.emails.id, id)).limit(1);
+      const [email] = await getDb().select().from(schema.emails).where(eq(schema.emails.id, id)).limit(1);
       if (email) {
-        await db.insert(schema.events).values({
+        await getDb().insert(schema.events).values({
           type: "email_open",
           emailId: email.id,
           prospectId: email.prospectId,
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           userAgent: req.headers.get("user-agent") ?? null,
         });
         if (email.prospectId) {
-          await db
+          await getDb()
             .update(schema.prospects)
             .set({ status: "opened", updatedAt: new Date() })
             .where(eq(schema.prospects.id, email.prospectId));

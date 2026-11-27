@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { sqlClient as sql } from "../lib/db";
+import { getSqlClient } from "../lib/db";
 
 function fmt(d: Date | null) {
   if (!d) return "-";
@@ -7,6 +7,7 @@ function fmt(d: Date | null) {
 }
 
 async function main() {
+  const sql = getSqlClient();
   // Overall funnel counts
   const sent = await sql`select count(distinct prospect_id)::int n from events where type='email_sent'`;
   const opens = await sql`select count(distinct prospect_id)::int n from events where type='email_open'`;
